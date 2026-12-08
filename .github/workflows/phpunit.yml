@@ -19,17 +19,18 @@ jobs:
       matrix:
         operating-system: [ubuntu-latest]
         php-versions: ['8.1', '8.5']
-        mysql-version: ['5.7', '8.0', '8.4']
+        database: ['mysql:5.7', 'mysql:8.0', 'mysql:8.4', 'mariadb:10.11', 'mariadb:11.4', 'mariadb:11.8']
 
     services:
       mysql:
-        image: mysql:${{ matrix.mysql-version }}
+        image: ${{ matrix.database }}
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: db
         ports:
           - 3306:3306
-        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=3
+        # MariaDB 11 images no longer ship mysqladmin.
+        options: --health-cmd="${{ startsWith(matrix.database, 'mariadb:') && 'healthcheck.sh --connect --innodb_initialized' || 'mysqladmin ping' }}" --health-interval=10s --health-timeout=5s --health-retries=3
 
     steps:
       - name: Validate mysql service
@@ -94,7 +95,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: .cache/.phpunit.result.cache
-          key: phpunit-result-cache-${{ matrix.php-versions }}-${{ matrix.mysql-version }}-${{ github.run_id }}
+          key: phpunit-result-cache-${{ matrix.php-versions }}-${{ matrix.database }}-${{ github.run_id }}
           restore-keys: |
             phpunit-result-cache-
 
@@ -106,7 +107,7 @@ jobs:
         if: always()
         with:
           path: .cache/.phpunit.result.cache
-          key: phpunit-result-cache-${{ matrix.php-versions }}-${{ matrix.mysql-version }}-${{ github.run_id }}
+          key: phpunit-result-cache-${{ matrix.php-versions }}-${{ matrix.database }}-${{ github.run_id }}
 
       - name: Publish Unit Test Results
         uses: EnricoMi/publish-unit-test-result-action@v2
@@ -118,7 +119,7 @@ jobs:
       - name: SonarQube Scan
         uses: SonarSource/sonarqube-scan-action@v8
         continue-on-error: true
-        if: ${{ (matrix.php-versions == '8.1') && (matrix.mysql-version == '5.7') }}
+        if: ${{ (matrix.php-versions == '8.1') && (matrix.database == 'mysql:5.7') }}
         with:
           args: >
             -Dproject.settings=tests/sonar-project.properties
